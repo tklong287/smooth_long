@@ -265,6 +265,7 @@ impl App {
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
+        st.claude_told = crate::install::claude_told();
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -354,6 +355,7 @@ impl App {
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
+        jobs::claude_sessions(&a.link);
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
         a.wallpaper();
@@ -843,6 +845,7 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::Claude) => jobs::claude_sessions(&self.link),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1181,6 +1184,13 @@ impl App {
                 }
                 self.st.update.stage = Stage::Failed(e);
                 self.dirty |= topic::UPDATE;
+            }
+            Msg::Claude(all) => {
+                if all != st.claude {
+                    st.claude = all;
+                    self.claude_twice();
+                    self.dirty |= topic::CLAUDE;
+                }
             }
             Msg::Agents(now) => {
                 if now != st.agents {
@@ -1791,6 +1801,7 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
+                self.st.claude_told = crate::install::claude_told();
             }
             _ => {}
         }
@@ -1878,12 +1889,20 @@ impl App {
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                self.claude_twice();
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
             }
         }
         self.dirty |= topic::NOTES;
+    }
+    /// The Claude app also notifies of sessions on this computer, which have told us themselves.
+    fn claude_twice(&mut self) {
+        let st = &mut self.st;
+        st.claude_twice.retain(|id| st.notes.iter().any(|n| n.id == *id));
+        let told = |at: i64| st.claude.iter().any(|s| s.state != smooth_core::claude::State::Working && (s.at - at).abs() <= 15);
+        st.claude_twice.extend(st.notes.iter().filter(|n| from_claude(n) && told(n.at)).map(|n| n.id));
     }
     pub fn quiet(&self) -> bool {
         self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())

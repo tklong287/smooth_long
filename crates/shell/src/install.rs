@@ -1,6 +1,7 @@
 //! Everything written outside the data folder: starting with Windows, the installed copy, and
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
 use crate::win::{call, Call};
+use serde_json::{json, Map, Value};
 use smooth_core::i18n::tr;
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
@@ -125,6 +126,7 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
     if claude_undo().is_ok() {
+        let _ = claude_tell(false);
         // Both were only there to give the status line back.
         for f in [earlier_line(), before_us(&claude_settings())] {
             let _ = std::fs::remove_file(f);
@@ -252,6 +254,101 @@ pub fn claude_undo() -> Result<(), String> {
     write_settings(m)
 }
 
+// Claude Code also runs commands when a session gets a question, is done or wants something. Smooth is one of them.
+
+const HOOK: &str = "--claude-hook";
+
+fn is_ours(hook: &Value) -> bool {
+    hook["args"].as_array().is_some_and(|a| a.iter().any(|x| x == HOOK))
+}
+/// Take our hooks out of the settings and leave those of others alone.
+fn without_hooks(m: &mut Map<String, Value>) {
+    let Some(all) = m.get_mut("hooks").and_then(Value::as_object_mut) else { return };
+    let mut emptied = vec![];
+    for (event, groups) in all.iter_mut() {
+        let Some(groups) = groups.as_array_mut() else { continue };
+        let before = groups.len();
+        groups.retain_mut(|g| {
+            let Some(hooks) = g["hooks"].as_array_mut() else { return true };
+            let had = hooks.len();
+            hooks.retain(|h| !is_ours(h));
+            !hooks.is_empty() || had == 0
+        });
+        if before > 0 && groups.is_empty() {
+            emptied.push(event.clone());
+        }
+    }
+    for e in &emptied {
+        all.shift_remove(e);
+    }
+    if !emptied.is_empty() && all.is_empty() {
+        m.shift_remove("hooks");
+    }
+}
+fn with_hooks(m: &mut Map<String, Value>, program: &str) -> bool {
+    without_hooks(m);
+    let Some(all) = m.entry("hooks").or_insert_with(|| json!({})).as_object_mut() else { return false };
+    for (event, matcher) in smooth_core::claude::EVENTS {
+        // In the background: nothing here may ever hold Claude up, or be taken for an answer.
+        // The end of a session does not wait for what runs there.
+        let hook = json!({"type": "command", "command": program, "args": [HOOK], "async": *event != "SessionEnd", "timeout": 10});
+        let group = if matcher.is_empty() { json!({"hooks": [hook]}) } else { json!({"matcher": matcher, "hooks": [hook]}) };
+        let Some(groups) = all.entry(*event).or_insert_with(|| json!([])).as_array_mut() else { return false };
+        groups.push(group);
+    }
+    true
+}
+/// Connected, and to a copy of Smooth that is still there.
+pub fn claude_told() -> bool {
+    let Ok(m) = read_settings() else { return false };
+    let ours = |g: &Value| g["hooks"].as_array().is_some_and(|h| h.iter().any(|h| is_ours(h) && h["command"].as_str().is_some_and(|p| Path::new(p).is_file())));
+    m.get("hooks").is_some_and(|h| h["Stop"].as_array().is_some_and(|a| a.iter().any(ours)))
+}
+/// Called only when the user asks for it.
+pub fn claude_tell(on: bool) -> Result<(), String> {
+    let mut m = read_settings()?;
+    let p = claude_settings();
+    if on {
+        if !p.parent().is_some_and(|d| d.is_dir()) {
+            return Err(tr("Claude Code was not found on this computer").into());
+        }
+        let copy = before_us(&p);
+        if p.exists() && !copy.exists() {
+            std::fs::copy(&p, &copy).map_err(|e| e.to_string())?;
+        }
+        if !with_hooks(&mut m, &exe().to_string_lossy().replace('\\', "/")) {
+            return Err(format!("{}: {}", tr("This file cannot be read"), p.display()));
+        }
+    } else {
+        let was = m.clone();
+        without_hooks(&mut m);
+        if m == was {
+            return Ok(());
+        }
+    }
+    write_settings(m)
+}
+/// The hook itself: write down what has become of the session, and wake the running copy.
+pub fn claude_event() {
+    let mut json = String::new();
+    let _ = std::io::stdin().read_to_string(&mut json);
+    let Ok(event) = serde_json::from_str::<Value>(&json) else { return };
+    let Some(name) = event["session_id"].as_str().and_then(smooth_core::claude::file) else { return };
+    let f = crate::jobs::claude_dir().join(name);
+    let was = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let now = smooth_core::claude::step(was.clone(), &event, util::now(), smooth_platform::wins::foreground());
+    if now == was {
+        return;
+    }
+    let done = match &now {
+        Some(s) => smooth_core::store::save(&f, s),
+        None => std::fs::remove_file(&f),
+    };
+    if done.is_ok() {
+        call(Call::Claude);
+    }
+}
+
 /// Windows would look in its own folder first and find the `bash` of its Linux subsystem there.
 fn git_bash() -> Option<PathBuf> {
     let windows = std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()).to_lowercase();
@@ -297,9 +394,30 @@ pub fn claude_line() {
 
 #[cfg(test)]
 mod tests {
-    use super::copy;
-    use std::path::Path;
+    use super::*;
 
+    #[test]
+    fn hooks_of_others_stay() {
+        let own = json!({"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "beep"}]}], "PreToolUse": []}});
+        let Value::Object(before) = own else { unreachable!() };
+        let mut m = before.clone();
+        assert!(with_hooks(&mut m, "C:/My Apps/smooth.exe"));
+        assert_eq!(m["hooks"]["Stop"].as_array().unwrap().len(), 2);
+        assert_eq!(m["hooks"]["Notification"][0]["hooks"][0]["args"][0], HOOK);
+        // An exit code of a hook that is waited for could stop a question.
+        assert_eq!(m["hooks"]["UserPromptSubmit"][0]["hooks"][0]["async"], true);
+        let once = m.clone();
+        assert!(with_hooks(&mut m, "C:/My Apps/smooth.exe"));
+        assert_eq!(m, once, "connecting again adds nothing");
+        without_hooks(&mut m);
+        assert_eq!(m, before);
+        let mut m = Map::new();
+        with_hooks(&mut m, "smooth.exe");
+        without_hooks(&mut m);
+        assert!(m.is_empty());
+        let Value::Object(mut odd) = json!({"hooks": 3}) else { unreachable!() };
+        assert!(!with_hooks(&mut odd, "smooth.exe"));
+    }
     #[test]
     fn knows_which_copy_a_status_line_runs() {
         assert_eq!(copy("C:/Apps/smooth.exe --claude-statusline"), Some(Path::new("C:/Apps/smooth.exe")));

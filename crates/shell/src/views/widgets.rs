@@ -2,6 +2,7 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::agents::Phase;
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
@@ -33,6 +34,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
+            Island::Claude => (380.0, (PAD * 2.0 + 30.0 + if claude_rows(st) == 0 { 96.0 } else { claude_rows(st) as f32 * CLAUDE_ROW } + claude_foot(st)).min(max)),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -133,6 +135,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
         Island::ScreenTime => screen(ui, a),
+        Island::Claude => claude(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
             a.cut_top(4.0);
@@ -385,6 +388,87 @@ fn github(ui: &mut Ui, mut a: Rect) {
     }
     let area = rect(a.x, a.y, a.w, 7.0 * cell);
     ui.spot(area, tr("Open profile"), 6.0, Act::Url(format!("https://github.com/{user}"))).glow = None;
+}
+const CLAUDE_ROW: f32 = 54.0;
+/// More than these would not be read anyway. The bar counts them all.
+const CLAUDE_MOST: usize = 9;
+fn claude_rows(st: &State) -> usize {
+    (st.claude.len() + st.claude_notes().count()).min(CLAUDE_MOST)
+}
+/// There is something nobody has looked at yet.
+fn claude_unseen(st: &State) -> bool {
+    st.claude.iter().any(|s| s.state.over()) || st.claude_notes().next().is_some()
+}
+fn claude_foot(st: &State) -> f32 {
+    if claude_unseen(st) || !st.claude_told {
+        46.0
+    } else {
+        0.0
+    }
+}
+/// The sessions that wait or are over, what the app has said, and what goes on.
+fn claude(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    title(ui, &mut a, "Claude", "");
+    if claude_foot(st) > 0.0 {
+        let mut foot = a.cut_bottom(36.0);
+        a.cut_bottom(10.0);
+        if !st.claude_told {
+            let r = if claude_unseen(st) { foot.cut_left((foot.w - 8.0) / 2.0) } else { foot };
+            ui.button(r, None, tr("Connect"), Kind::Primary, Act::ClaudeTell(true)).detail = "Claude Code".into();
+            foot.cut_left(8.0);
+        }
+        if claude_unseen(st) {
+            ui.button(foot, None, tr("Clear everything"), Kind::Normal, Act::ClaudeClear);
+        }
+    }
+    if claude_rows(st) == 0 {
+        return ui.empty(a, g::CHECK, tr("Nothing here yet"), "");
+    }
+    struct Line<'a> {
+        phase: Phase,
+        title: &'a str,
+        about: String,
+        at: i64,
+        open: Act,
+        /// What goes on cannot be put aside.
+        dismiss: Option<Act>,
+    }
+    let mut lines: Vec<Line> = vec![];
+    for s in &st.claude {
+        lines.push(Line {
+            phase: s.state.phase(),
+            title: if s.title.is_empty() { &s.project } else { &s.title },
+            about: [doing(s.state.phase()), &s.project].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · "),
+            at: s.at,
+            open: Act::ClaudeOpen(s.id.clone()),
+            dismiss: s.state.over().then(|| Act::ClaudeDismiss(s.id.clone())),
+        });
+    }
+    // Those at work are at the end of the list.
+    let at = lines.iter().position(|l| l.phase == Phase::Working).unwrap_or(lines.len());
+    let said = st.claude_notes().map(|n| Line { phase: Phase::Done, title: &n.title, about: n.body.replace('\n', " "), at: n.at, open: Act::NoteOpen(n.id), dismiss: Some(Act::NoteDismiss(n.id)) });
+    lines.splice(at..at, said);
+    for l in lines.into_iter().take(CLAUDE_MOST) {
+        let mut r = a.cut_top(CLAUDE_ROW);
+        let s = ui.spot(rect(r.x - 6.0, r.y + 1.0, r.w + 12.0, r.h - 2.0), l.title, 12.0, l.open);
+        s.detail = l.about.clone();
+        let (glyph, col) = match l.phase {
+            Phase::Question | Phase::Approval => (g::BELL, c.warn),
+            Phase::Failed => (g::CLOSE, c.bad),
+            Phase::Done => (g::CHECK, c.good),
+            Phase::Working | Phase::Idle => (g::MORE, c.dim),
+        };
+        ui.p.icon(glyph, r.cut_left(26.0), 15.0, col);
+        r.cut_left(8.0);
+        if let Some(act) = l.dismiss {
+            ui.icon_button(r.cut_right(28.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), act);
+        }
+        ui.right(&super::home::ago(st, l.at), r.cut_right(58.0), 11.5, 400, c.faint);
+        r.cut_right(8.0);
+        ui.text(l.title, rect(r.x, r.y + 8.0, r.w, 20.0), 13.5, 600, c.text);
+        ui.text(&l.about, rect(r.x, r.y + 28.0, r.w, 17.0), 11.5, 400, c.dim);
+    }
 }
 fn streak(st: &State, today: Date) -> u64 {
     let n = |d: Date| st.github.iter().find(|x| x.0 == d).map_or(0, |x| x.2);

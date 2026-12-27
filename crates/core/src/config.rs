@@ -105,6 +105,8 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    /// What the sessions of Claude have come to.
+    Claude,
 }
 
 impl Island {
@@ -122,6 +124,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Claude,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -444,7 +447,7 @@ impl Config {
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
-        self.home.notifications || self.alerts.in_pill || self.alerts.codes
+        self.home.notifications || self.alerts.in_pill || self.alerts.codes || self.bar.order.contains(&Island::Claude)
     }
     pub fn repair(&mut self) {
         // A language this version does not have, from a newer one or a typo, follows the system.

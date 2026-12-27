@@ -194,6 +194,13 @@ pub enum Act {
     NoteOpen(u32),
     /// Show a thread of T3 Code.
     Agent(String),
+    /// Go to where a session of Claude Code runs. One that is over has been seen then.
+    ClaudeOpen(String),
+    ClaudeDismiss(String),
+    /// All that are over have been seen.
+    ClaudeClear,
+    /// Let Claude Code tell what its sessions do, or no longer.
+    ClaudeTell(bool),
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
@@ -405,6 +412,11 @@ pub struct State {
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
+    pub claude: Vec<smooth_core::claude::Session>,
+    /// Claude Code tells us what its sessions do.
+    pub claude_told: bool,
+    /// Notifications about something a session has told already.
+    pub claude_twice: std::collections::HashSet<u32>,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
@@ -451,6 +463,11 @@ pub struct State {
     pub autostart: bool,
 }
 
+/// The app has another id for each way of installing it.
+pub fn from_claude(n: &os::notify::Note) -> bool {
+    n.app == "Claude" || n.aumid.starts_with("Claude_") || n.aumid.contains("AnthropicClaude")
+}
+
 impl State {
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
@@ -469,6 +486,9 @@ impl State {
             active: 0,
             attention: Default::default(),
             agents: None,
+            claude: vec![],
+            claude_told: false,
+            claude_twice: Default::default(),
             tasks: vec![],
             order: vec![],
             taskbar_pins: vec![],
@@ -643,6 +663,10 @@ impl State {
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
+    }
+    /// What the Claude app has said and nobody has looked at. Work in the cloud is only heard of this way.
+    pub fn claude_notes(&self) -> impl Iterator<Item = &os::notify::Note> {
+        self.notes.iter().filter(|n| from_claude(n) && !self.claude_twice.contains(&n.id))
     }
     /// The agents that wait for the user, or else those at work, if that is of interest.
     pub fn busy_agents(&self) -> Vec<&Agent> {

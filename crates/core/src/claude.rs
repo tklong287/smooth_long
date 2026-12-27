@@ -1,0 +1,211 @@
+//! What the sessions of Claude Code are doing, worked out from the events it hands to its hooks.
+use crate::agents::Phase;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// One session, the way it is kept between two events. Nothing of the conversation but a title.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    pub id: String,
+    pub title: String,
+    /// The folder it works in, by name.
+    pub project: String,
+    pub state: State,
+    /// Since when, in seconds since 1970.
+    pub at: i64,
+    /// The window it was started from; 0 if nobody knows.
+    pub window: isize,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum State {
+    #[default]
+    Working,
+    Question,
+    Approval,
+    Done,
+    Failed,
+}
+impl State {
+    pub fn phase(self) -> Phase {
+        match self {
+            State::Working => Phase::Working,
+            State::Question => Phase::Question,
+            State::Approval => Phase::Approval,
+            State::Done => Phase::Done,
+            State::Failed => Phase::Failed,
+        }
+    }
+    /// It is over, and stays on the bar until somebody has looked.
+    pub fn over(self) -> bool {
+        matches!(self, State::Done | State::Failed)
+    }
+}
+
+/// The events Smooth asks for, and which kinds of them.
+pub const EVENTS: &[(&str, &str)] = &[
+    ("UserPromptSubmit", ""),
+    ("PostToolUse", ""),
+    ("PostToolUseFailure", ""),
+    ("Notification", "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"),
+    ("Stop", ""),
+    ("StopFailure", ""),
+    ("Interrupt", ""),
+    ("SessionEnd", ""),
+];
+
+const DAY: i64 = 86400;
+/// Nobody has told how these ended, so the program was closed the hard way, or the computer was.
+const LOST: i64 = DAY;
+const OLD: i64 = 7 * DAY;
+
+/// What becomes of a session with this event. `None`: there is nothing to tell about it any more.
+/// `window` is the one in front.
+pub fn step(was: Option<Session>, event: &Value, now: i64, window: isize) -> Option<Session> {
+    let text = |k: &str| event[k].as_str().unwrap_or("");
+    let to = |state| {
+        let mut s = was.clone().unwrap_or_default();
+        if s.id.is_empty() || s.state != state {
+            s.at = now;
+        }
+        s.id = text("session_id").into();
+        s.state = state;
+        if let Some(folder) = text("cwd").rsplit(['/', '\\']).find(|p| !p.is_empty()).filter(|_| s.project.is_empty()) {
+            s.project = folder.into();
+        }
+        Some(s)
+    };
+    match text("hook_event_name") {
+        "UserPromptSubmit" => {
+            let mut s = to(State::Working)?;
+            s.at = now;
+            if s.window == 0 {
+                s.window = window;
+            }
+            let named = text("session_title").trim();
+            if !named.is_empty() {
+                s.title = short(named);
+            } else if s.title.is_empty() {
+                s.title = title(text("prompt"));
+            }
+            Some(s)
+        }
+        // It has got its answer, and goes on.
+        "PostToolUse" | "PostToolUseFailure" if was.as_ref().is_some_and(|s| s.state.phase().waits()) => to(State::Working),
+        "Notification" if text("notification_type") == "permission_prompt" => to(State::Approval),
+        "Notification" => to(State::Question),
+        "Stop" => {
+            // A command left running does not keep it from being done, a helper does: it comes back to it.
+            let helped = event["background_tasks"].as_array().is_some_and(|a| a.iter().any(|t| !matches!(t["type"].as_str(), Some("shell" | "monitor") | None)));
+            to(if helped { State::Working } else { State::Done })
+        }
+        "StopFailure" => to(State::Failed),
+        // Whoever stops it is there, and knows.
+        "Interrupt" => None,
+        "SessionEnd" => was.filter(|s| s.state.over()),
+        _ => was,
+    }
+}
+
+/// The first line somebody wrote, without what programs put in front of it.
+fn title(prompt: &str) -> String {
+    prompt.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('<')).map(short).unwrap_or_default()
+}
+fn short(s: &str) -> String {
+    let mut out: String = s.chars().take(80).collect();
+    if s.chars().nth(80).is_some() {
+        out.push('…');
+    }
+    out
+}
+
+/// The name of its file, if it is one that can be a file.
+pub fn file(id: &str) -> Option<String> {
+    (!id.is_empty() && id.len() <= 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| format!("{id}.json"))
+}
+/// Is it still worth showing?
+pub fn fresh(s: &Session, now: i64) -> bool {
+    now - s.at < if s.state.over() { OLD } else { LOST }
+}
+/// What waits for the user comes first, then what is over, then the rest. The newest of each on top.
+pub fn sort(all: &mut [Session]) {
+    all.sort_by_key(|s| {
+        let rank = match s.state {
+            State::Question | State::Approval => 0,
+            State::Failed | State::Done => 1,
+            State::Working => 2,
+        };
+        (rank, -s.at)
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn run(events: &[Value]) -> Option<Session> {
+        events.iter().enumerate().fold(None, |s, (i, e)| {
+            let mut e = e.clone();
+            e["session_id"] = "a-1".into();
+            e["cwd"] = r"C:\Code\notes".into();
+            step(s, &e, 100 + i as i64, 7)
+        })
+    }
+    fn ask(prompt: &str) -> Value {
+        json!({"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+    }
+    fn plain(name: &str) -> Value {
+        json!({"hook_event_name": name})
+    }
+
+    #[test]
+    fn from_question_to_answer() {
+        let s = run(&[ask("\n<file>x</file>\nFix the export button\nplease")]).unwrap();
+        assert_eq!((s.title.as_str(), s.project.as_str(), s.state, s.window), ("Fix the export button", "notes", State::Working, 7));
+        let s = run(&[ask("Fix it"), plain("Stop")]).unwrap();
+        assert_eq!((s.state, s.at, s.title.as_str()), (State::Done, 101, "Fix it"));
+        // The next question makes it work again, under the same name.
+        let s = run(&[ask("Fix it"), plain("Stop"), ask("And that")]).unwrap();
+        assert_eq!((s.state, s.at, s.title.as_str()), (State::Working, 102, "Fix it"));
+        assert_eq!(run(&[ask("Fix it"), plain("StopFailure")]).unwrap().state, State::Failed);
+    }
+    #[test]
+    fn it_waits_until_it_goes_on() {
+        let wants = json!({"hook_event_name": "Notification", "notification_type": "permission_prompt"});
+        let form = json!({"hook_event_name": "Notification", "notification_type": "elicitation_dialog"});
+        assert_eq!(run(&[ask("x"), wants.clone()]).unwrap().state, State::Approval);
+        assert_eq!(run(&[ask("x"), form]).unwrap().state, State::Question);
+        assert_eq!(run(&[ask("x"), wants, plain("PostToolUse")]).unwrap().state, State::Working);
+        let s = run(&[ask("x"), plain("Stop"), plain("PostToolUse")]).unwrap();
+        assert_eq!((s.state, s.at), (State::Done, 101), "a late word about a tool changes nothing");
+    }
+    #[test]
+    fn helpers_keep_it_at_work() {
+        let stop = |kind: &str| json!({"hook_event_name": "Stop", "background_tasks": [{"id": "1", "type": kind}]});
+        assert_eq!(run(&[ask("x"), stop("subagent")]).unwrap().state, State::Working);
+        assert_eq!(run(&[ask("x"), stop("shell")]).unwrap().state, State::Done);
+    }
+    #[test]
+    fn only_what_nobody_saw_stays() {
+        assert_eq!(run(&[ask("x"), plain("SessionEnd")]), None);
+        assert_eq!(run(&[ask("x"), plain("Interrupt")]), None);
+        assert_eq!(run(&[ask("x"), plain("Stop"), plain("SessionEnd")]).unwrap().state, State::Done);
+        assert_eq!(run(&[plain("PostToolUse")]), None);
+        assert_eq!(run(&[json!({})]), None);
+        let s = |state, at| Session { state, at, ..Default::default() };
+        assert!(fresh(&s(State::Done, 0), 2 * DAY) && !fresh(&s(State::Working, 0), 2 * DAY) && !fresh(&s(State::Done, 0), 8 * DAY));
+        let mut all = [s(State::Working, 9), s(State::Done, 1), s(State::Done, 2), s(State::Approval, 0)];
+        sort(&mut all);
+        assert_eq!(all.map(|s| s.at), [0, 2, 1, 9]);
+    }
+    #[test]
+    fn names_that_are_no_files() {
+        assert_eq!(file("0a-b").as_deref(), Some("0a-b.json"));
+        for bad in ["", "..", "a/b", r"a\b", "c:x"] {
+            assert_eq!(file(bad), None);
+        }
+        assert_eq!(short(&"ư".repeat(90)).chars().count(), 81);
+    }
+}

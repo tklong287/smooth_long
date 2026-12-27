@@ -192,6 +192,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::Claude => "Claude",
     }
 }
 
@@ -327,6 +328,8 @@ fn rows(l: &mut List, p: Page) {
                 if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
+            l.section("Claude Code");
+            l.switch(tr("Agents"), "", st.claude_told, Act::ClaudeTell(!st.claude_told));
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();

@@ -211,6 +211,33 @@ impl App {
                     self.act(Act::Url(link), at);
                 }
             }
+            Act::ClaudeOpen(id) => {
+                let Some(s) = self.st.claude.iter().find(|s| s.id == id).cloned() else { return };
+                if s.state.over() {
+                    self.claude_seen(|x| x.id == id);
+                }
+                if wins::exists(s.window) {
+                    self.close(false);
+                    wins::activate(s.window);
+                }
+            }
+            Act::ClaudeDismiss(id) => self.claude_seen(|x| x.id == id),
+            Act::ClaudeClear => {
+                self.claude_seen(|x| x.state.over());
+                let notes: Vec<u32> = self.st.claude_notes().map(|n| n.id).collect();
+                for id in notes {
+                    self.dismiss(id);
+                }
+            }
+            Act::ClaudeTell(on) => {
+                match crate::install::claude_tell(on) {
+                    Ok(()) if on => self.say("Claude Code", tr("Connected")),
+                    Ok(()) => self.claude_seen(|_| true),
+                    Err(e) => self.say(tr("That did not work"), &e),
+                }
+                self.st.claude_told = crate::install::claude_told();
+                self.dirty |= topic::VIEW | topic::CLAUDE;
+            }
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
                 self.dismiss(id);
@@ -496,6 +523,16 @@ impl App {
         if self.panel() == Some(&What::Start) {
             self.close(true);
         }
+    }
+    /// These need not be shown any more.
+    fn claude_seen(&mut self, which: impl Fn(&smooth_core::claude::Session) -> bool) {
+        for s in self.st.claude.iter().filter(|s| which(s)) {
+            if let Some(f) = smooth_core::claude::file(&s.id) {
+                let _ = std::fs::remove_file(crate::jobs::claude_dir().join(f));
+            }
+        }
+        self.st.claude.retain(|s| !which(s));
+        self.dirty |= topic::CLAUDE;
     }
     fn dismiss(&mut self, id: u32) {
         if id != 0 {

@@ -79,6 +79,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Claude if !s.detail.is_empty() => Some(s.detail.clone()),
             _ => None,
         };
     }
@@ -102,6 +103,11 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Claude => {
+            let (waits, over, works) = claude(st);
+            let part = |n: usize, p: Phase| (n > 0).then(|| format!("{}: {n}", doing(p)));
+            [part(waits, Phase::Question), part(over, Phase::Done), part(works, Phase::Working)].into_iter().flatten().collect::<Vec<_>>().join(", ")
+        }
         _ => String::new(),
     }
 }
@@ -139,9 +145,17 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Claude => Some(("Claude".into(), Act::Toggle(What::Widget(i)))),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
+}
+
+/// How much of Claude's work waits for the user, is over and not looked at, and goes on.
+fn claude(st: &State) -> (usize, usize, usize) {
+    let count = |f: fn(Phase) -> bool| st.claude.iter().filter(|s| f(s.state.phase())).count();
+    // Whatever the app notifies of wants to be looked at.
+    (count(Phase::waits), count(|p| matches!(p, Phase::Done | Phase::Failed)) + st.claude_notes().count(), count(|p| p == Phase::Working))
 }
 
 /// The AI accounts on the bar, each with the limit that stands for it.
@@ -428,6 +442,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
+            }
+        }
+        Island::Claude => {
+            let (waits, over, works) = claude(st);
+            f.text("Claude", 12.5, if waits + over > 0 { 600 } else { 400 }, if waits + over > 0 { c.text } else { c.dim });
+            for (n, glyph, col) in [(waits, g::BELL, c.warn), (over, g::CHECK, c.good), (works, g::MORE, c.dim)] {
+                if n > 0 {
+                    f.gap(9.0);
+                    f.icon(glyph, 13.0, col);
+                    f.gap(4.0);
+                    f.text(&n.to_string(), 13.0, 600, col);
+                }
             }
         }
         Island::ScreenTime => {

@@ -1,5 +1,6 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
 use smooth_core::agents::Agent;
+use smooth_core::claude::{self, Session};
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
@@ -65,6 +66,8 @@ pub enum Msg {
     Updated(Result<(), String>),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
+    /// The sessions of Claude Code.
+    Claude(Vec<Session>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
@@ -404,6 +407,28 @@ pub fn agents(link: &Link) {
     thread("agents", move || {
         let rows = os::agents::root().and_then(|r| os::agents::read(&r));
         link.send(Msg::Agents(rows.map(|r| smooth_core::agents::agents(&r))));
+    });
+}
+/// Where the hooks of Claude Code leave what they hear, one file for each session.
+pub fn claude_dir() -> PathBuf {
+    data_dir().join("claude")
+}
+pub fn claude_sessions(link: &Link) {
+    let link = link.clone();
+    thread("claude", move || {
+        let now = os::util::now();
+        let mut all = vec![];
+        for f in std::fs::read_dir(claude_dir()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")) {
+            // One that is just being replaced comes with the next word about it.
+            let Some(s) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Session>(&t).ok()) else { continue };
+            if claude::fresh(&s, now) {
+                all.push(s);
+            } else {
+                let _ = std::fs::remove_file(f);
+            }
+        }
+        claude::sort(&mut all);
+        link.send(Msg::Claude(all));
     });
 }
 /// Reads the limits the tools left on this computer, and whatever else the settings name.
