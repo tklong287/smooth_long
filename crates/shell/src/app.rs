@@ -727,11 +727,17 @@ impl App {
             return;
         }
         let (all, now) = (layouts::list(), layouts::of(wins::foreground()).unwrap_or(self.st.keyboard));
-        if (&all, now) != (&self.st.keyboards, self.st.keyboard) {
+        let others = all != self.st.keyboards;
+        if others || now != self.st.keyboard {
             (self.st.keyboards, self.st.keyboard) = (all, now);
             self.dirty |= topic::KEYBOARD;
         }
-        self.layout_keys();
+        // Without a bar to show, the keys have been given back and stay with Windows.
+        if others && self.failed < GIVE_BACK {
+            self.take_keys();
+        } else {
+            self.layout_keys();
+        }
     }
 
     // What the system says.
@@ -1345,7 +1351,9 @@ impl App {
         keys::CLIPS.store(on && clips, Relaxed);
         self.layout_keys();
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips) {
+        // With `--try` no key is taken, but the language on the bar still has to follow them.
+        let listen = !self.game && self.st.cfg.bar.language && self.st.keyboards.len() > 1;
+        if win_only || alt_tab || listen || on && (g.win_key || g.media_keys || clips) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
