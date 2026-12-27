@@ -20,8 +20,6 @@ const START: &str = "start:";
 const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
 pub const SHOT_ROUND: f32 = 10.0;
-/// The colour of Claude's star.
-pub const CLAUDE: Color = smooth_core::color::rgb(0xd97757);
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out from left to right. Without a painter it only measures.
@@ -449,7 +447,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Claude => {
             let (waits, over, works) = claude(st);
             // Paler while there is nothing to tell.
-            let col = CLAUDE.alpha(if waits + over + works > 0 { 1.0 } else { 0.6 });
+            let col = c.text.alpha(if waits + over + works > 0 { 1.0 } else { 0.6 });
             f.add(20.0, |ui, r| ui.p.burst(r, 19.0, col));
             for (n, glyph, col) in [(waits, g::BELL, c.warn), (over, g::CHECK, c.good), (works, g::MORE, c.dim)] {
                 if n > 0 {
