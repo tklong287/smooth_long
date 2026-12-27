@@ -409,7 +409,9 @@ fn claude_foot(st: &State) -> f32 {
 /// The sessions that wait or are over, what the app has said, and what goes on.
 fn claude(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
-    title(ui, &mut a, "Claude", "");
+    ui.p.burst(rect(a.x, a.y, 22.0, 24.0), 21.0, CLAUDE);
+    title(ui, &mut rect(a.x + 30.0, a.y, a.w - 30.0, a.h), "Claude", "");
+    a.cut_top(30.0);
     if claude_foot(st) > 0.0 {
         let mut foot = a.cut_bottom(36.0);
         a.cut_bottom(10.0);

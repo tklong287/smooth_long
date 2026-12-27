@@ -20,6 +20,8 @@ const START: &str = "start:";
 const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
 pub const SHOT_ROUND: f32 = 10.0;
+/// The colour of Claude's star.
+pub const CLAUDE: Color = smooth_core::color::rgb(0xd97757);
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out from left to right. Without a painter it only measures.
@@ -79,7 +81,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
-            Island::Claude if !s.detail.is_empty() => Some(s.detail.clone()),
+            Island::Claude => Some(if s.detail.is_empty() { s.label.clone() } else { s.detail.clone() }),
             _ => None,
         };
     }
@@ -446,7 +448,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Claude => {
             let (waits, over, works) = claude(st);
-            f.text("Claude", 12.5, if waits + over > 0 { 600 } else { 400 }, if waits + over > 0 { c.text } else { c.dim });
+            // Paler while there is nothing to tell.
+            let col = CLAUDE.alpha(if waits + over + works > 0 { 1.0 } else { 0.6 });
+            f.add(20.0, |ui, r| ui.p.burst(r, 19.0, col));
             for (n, glyph, col) in [(waits, g::BELL, c.warn), (over, g::CHECK, c.good), (works, g::MORE, c.dim)] {
                 if n > 0 {
                     f.gap(9.0);
