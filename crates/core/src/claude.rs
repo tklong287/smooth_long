@@ -16,6 +16,8 @@ pub struct Session {
     pub at: i64,
     /// The window it was started from; 0 if nobody knows.
     pub window: isize,
+    /// Put aside by the user, until there is news of it.
+    pub hidden: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -68,6 +70,7 @@ pub fn step(was: Option<Session>, event: &Value, now: i64, window: isize) -> Opt
         let mut s = was.clone().unwrap_or_default();
         if s.id.is_empty() || s.state != state {
             s.at = now;
+            s.hidden = false;
         }
         s.id = text("session_id").into();
         s.state = state;
@@ -80,6 +83,7 @@ pub fn step(was: Option<Session>, event: &Value, now: i64, window: isize) -> Opt
         "UserPromptSubmit" => {
             let mut s = to(State::Working)?;
             s.at = now;
+            s.hidden = false;
             if s.window == 0 {
                 s.window = window;
             }
@@ -186,6 +190,16 @@ mod tests {
         let stop = |kind: &str| json!({"hook_event_name": "Stop", "background_tasks": [{"id": "1", "type": kind}]});
         assert_eq!(run(&[ask("x"), stop("subagent")]).unwrap().state, State::Working);
         assert_eq!(run(&[ask("x"), stop("shell")]).unwrap().state, State::Done);
+    }
+    #[test]
+    fn put_aside_until_there_is_news() {
+        let aside = Session { hidden: true, ..run(&[ask("Fix it")]).unwrap() };
+        let then = |e: Value| step(Some(aside.clone()), &e, 200, 7).unwrap();
+        assert!(then(plain("PostToolUse")).hidden, "it only goes on");
+        let done = then(plain("Stop"));
+        assert_eq!((done.hidden, done.state, done.title.as_str()), (false, State::Done, "Fix it"));
+        assert!(!then(ask("And that")).hidden);
+        assert!(!then(json!({"hook_event_name": "Notification", "notification_type": "permission_prompt"})).hidden);
     }
     #[test]
     fn only_what_nobody_saw_stays() {

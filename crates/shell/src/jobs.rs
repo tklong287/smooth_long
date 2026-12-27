@@ -422,7 +422,9 @@ pub fn claude_sessions(link: &Link) {
             // One that is just being replaced comes with the next word about it.
             let Some(s) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Session>(&t).ok()) else { continue };
             if claude::fresh(&s, now) {
-                all.push(s);
+                if !s.hidden {
+                    all.push(s);
+                }
             } else {
                 let _ = std::fs::remove_file(f);
             }

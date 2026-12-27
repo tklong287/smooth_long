@@ -221,9 +221,10 @@ impl App {
                     wins::activate(s.window);
                 }
             }
-            Act::ClaudeDismiss(id) => self.claude_seen(|x| x.id == id),
+            Act::ClaudeDismiss(id) => self.claude_aside(|x| x.id == id),
             Act::ClaudeClear => {
-                self.claude_seen(|x| x.state.over());
+                // What waits for an answer stays: it would be missed.
+                self.claude_aside(|x| !x.state.phase().waits());
                 let notes: Vec<u32> = self.st.claude_notes().map(|n| n.id).collect();
                 for id in notes {
                     self.dismiss(id);
@@ -533,6 +534,19 @@ impl App {
         }
         self.st.claude.retain(|s| !which(s));
         self.dirty |= topic::CLAUDE;
+    }
+    /// Off the bar. What is not over yet comes back as soon as there is news of it.
+    fn claude_aside(&mut self, which: impl Fn(&smooth_core::claude::Session) -> bool) {
+        for s in self.st.claude.iter().filter(|s| which(s) && !s.state.over()) {
+            let Some(f) = smooth_core::claude::file(&s.id).map(|f| crate::jobs::claude_dir().join(f)) else { continue };
+            // The hook may have written something newer, which is to be seen.
+            let now = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<smooth_core::claude::Session>(&t).ok());
+            if let Some(now) = now.filter(|n| n == s) {
+                let _ = smooth_core::store::save(&f, &smooth_core::claude::Session { hidden: true, ..now });
+            }
+        }
+        self.claude_seen(|s| which(s) && s.state.over());
+        self.st.claude.retain(|s| !which(s));
     }
     fn dismiss(&mut self, id: u32) {
         if id != 0 {

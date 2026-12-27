@@ -395,12 +395,12 @@ const CLAUDE_MOST: usize = 9;
 fn claude_rows(st: &State) -> usize {
     (st.claude.len() + st.claude_notes().count()).min(CLAUDE_MOST)
 }
-/// There is something nobody has looked at yet.
-fn claude_unseen(st: &State) -> bool {
-    st.claude.iter().any(|s| s.state.over()) || st.claude_notes().next().is_some()
+/// There is something to put aside at once: all but what waits for an answer.
+fn claude_clears(st: &State) -> bool {
+    st.claude.iter().any(|s| !s.state.phase().waits()) || st.claude_notes().next().is_some()
 }
 fn claude_foot(st: &State) -> f32 {
-    if claude_unseen(st) || !st.claude_told {
+    if claude_clears(st) || !st.claude_told {
         46.0
     } else {
         0.0
@@ -416,11 +416,11 @@ fn claude(ui: &mut Ui, mut a: Rect) {
         let mut foot = a.cut_bottom(36.0);
         a.cut_bottom(10.0);
         if !st.claude_told {
-            let r = if claude_unseen(st) { foot.cut_left((foot.w - 8.0) / 2.0) } else { foot };
+            let r = if claude_clears(st) { foot.cut_left((foot.w - 8.0) / 2.0) } else { foot };
             ui.button(r, None, tr("Connect"), Kind::Primary, Act::ClaudeTell(true)).detail = "Claude Code".into();
             foot.cut_left(8.0);
         }
-        if claude_unseen(st) {
+        if claude_clears(st) {
             ui.button(foot, None, tr("Clear everything"), Kind::Normal, Act::ClaudeClear);
         }
     }
@@ -433,8 +433,7 @@ fn claude(ui: &mut Ui, mut a: Rect) {
         about: String,
         at: i64,
         open: Act,
-        /// What goes on cannot be put aside.
-        dismiss: Option<Act>,
+        dismiss: Act,
     }
     let mut lines: Vec<Line> = vec![];
     for s in &st.claude {
@@ -444,12 +443,12 @@ fn claude(ui: &mut Ui, mut a: Rect) {
             about: [doing(s.state.phase()), &s.project].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · "),
             at: s.at,
             open: Act::ClaudeOpen(s.id.clone()),
-            dismiss: s.state.over().then(|| Act::ClaudeDismiss(s.id.clone())),
+            dismiss: Act::ClaudeDismiss(s.id.clone()),
         });
     }
     // Those at work are at the end of the list.
     let at = lines.iter().position(|l| l.phase == Phase::Working).unwrap_or(lines.len());
-    let said = st.claude_notes().map(|n| Line { phase: Phase::Done, title: &n.title, about: n.body.replace('\n', " "), at: n.at, open: Act::NoteOpen(n.id), dismiss: Some(Act::NoteDismiss(n.id)) });
+    let said = st.claude_notes().map(|n| Line { phase: Phase::Done, title: &n.title, about: n.body.replace('\n', " "), at: n.at, open: Act::NoteOpen(n.id), dismiss: Act::NoteDismiss(n.id) });
     lines.splice(at..at, said);
     for l in lines.into_iter().take(CLAUDE_MOST) {
         let mut r = a.cut_top(CLAUDE_ROW);
@@ -463,9 +462,7 @@ fn claude(ui: &mut Ui, mut a: Rect) {
         };
         ui.p.icon(glyph, r.cut_left(26.0), 15.0, col);
         r.cut_left(8.0);
-        if let Some(act) = l.dismiss {
-            ui.icon_button(r.cut_right(28.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), act);
-        }
+        ui.icon_button(r.cut_right(28.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), l.dismiss);
         ui.right(&super::home::ago(st, l.at), r.cut_right(58.0), 11.5, 400, c.faint);
         r.cut_right(8.0);
         ui.text(l.title, rect(r.x, r.y + 8.0, r.w, 20.0), 13.5, 600, c.text);

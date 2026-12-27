@@ -60,7 +60,7 @@ this pace. The numbers come from what other programs keep on your computer: [T3 
 permission, and a click opens that thread. Off until you switch it on under *Notifications*.
 
 **Claude at a glance.** The *Claude* island counts what waits for you, what is done and not looked at yet, and what is still at work, until you
-click it away. Sessions of Claude Code on this computer tell it themselves once you choose *Connect*, which adds hooks to its `settings.json`; the state,
+click it away; what is still at work comes back when it is done or needs you. Sessions of Claude Code on this computer tell it themselves once you choose *Connect*, which adds hooks to its `settings.json`; the state,
 the folder and a title (the first line you wrote, if the session has no name) are kept in `%LOCALAPPDATA%\Smooth\claude`. Work in the cloud is known from the notifications of the Claude app.
 
 **Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power

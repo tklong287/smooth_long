@@ -31,7 +31,7 @@ jobs:
           test ! -e "$f"
       - run: |
           mkdir out
-          for v in bar bar-quiet widget-claude settings-alerts; do
+          for v in bar bar-quiet widget-claude claude-works settings-alerts; do
             target/fast/smooth.exe --render $v out/$v-dark.png vi
             target/fast/smooth.exe --render $v out/$v-light.png light de
           done

@@ -88,6 +88,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "claude-works" => {
+            st.claude.retain(|s| s.state == smooth_core::claude::State::Working);
+            st.notes.retain(|n| !crate::state::from_claude(n));
+            What::Widget(Island::Claude)
+        }
         "bar-quiet" => {
             st.claude.clear();
             st.notes.retain(|n| !crate::state::from_claude(n));
@@ -684,8 +689,15 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         plan("claude", "Claude", "Claude", vec![win("", 58.0, 7200, 18000), win("", 34.0, 4 * 86400, 7 * 86400)], 0),
         plan("codex", "Codex", "Codex", vec![win("", 81.0, 9000, 18000), win("", 61.0, 2 * 86400, 7 * 86400)], 4000),
     ];
-    let session =
-        |id: &str, title: &str, state, ago| smooth_core::claude::Session { id: id.into(), title: title.into(), project: "notes".into(), state, at: crate::views::bar::utc(&st) - ago, window: 0 };
+    let session = |id: &str, title: &str, state, ago| smooth_core::claude::Session {
+        id: id.into(),
+        title: title.into(),
+        project: "notes".into(),
+        state,
+        at: crate::views::bar::utc(&st) - ago,
+        window: 0,
+        hidden: false,
+    };
     use smooth_core::claude::State as Now;
     st.claude = vec![
         session("1", "Update the dependencies", Now::Approval, 60),
