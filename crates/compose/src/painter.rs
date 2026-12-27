@@ -314,17 +314,18 @@ impl<'a> Painter<'a> {
         self.arc(x, y, radius, width, 0.0, 1.0, track);
         self.arc(x, y, radius, width, 0.0, value.clamp(0.0, 1.0), col);
     }
-    /// Uneven rays from one point, like a star drawn by hand.
+    /// Uneven rays from one point, like a star drawn by hand. Opposite rays match, so that it sits in the middle.
     pub fn burst(&self, a: Rect, size: f32, col: Color) {
-        const REACH: [f32; 12] = [1.0, 0.88, 0.97, 0.9, 1.0, 0.86, 0.96, 0.9, 1.0, 0.87, 0.95, 0.91];
-        const LEAN: [f32; 12] = [0.05, -0.06, 0.04, 0.07, -0.04, 0.06, -0.05, 0.04, 0.06, -0.07, 0.03, -0.04];
+        const REACH: [f32; 6] = [1.0, 0.88, 0.97, 0.9, 0.98, 0.86];
+        const LEAN: [f32; 6] = [0.05, -0.06, 0.04, 0.07, -0.04, 0.06];
         let width = size * 0.105;
         let reach = (size - width) / 2.0;
         let g = self.path(|s| unsafe {
             for i in 0..12 {
-                let t = i as f32 * std::f32::consts::TAU / 12.0 + LEAN[i];
+                let t = i as f32 * std::f32::consts::TAU / 12.0 + LEAN[i % 6];
                 s.BeginFigure(v2(a.cx(), a.cy()), D2D1_FIGURE_BEGIN_HOLLOW);
-                s.AddLine(v2(a.cx() + t.sin() * reach * REACH[i], a.cy() - t.cos() * reach * REACH[i]));
+                let far = reach * REACH[i % 6];
+                s.AddLine(v2(a.cx() + t.sin() * far, a.cy() - t.cos() * far));
                 s.EndFigure(D2D1_FIGURE_END_OPEN);
             }
         });

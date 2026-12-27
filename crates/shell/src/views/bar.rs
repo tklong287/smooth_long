@@ -448,6 +448,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let (waits, over, works) = claude(st);
             // Paler while there is nothing to tell.
             let col = c.text.alpha(if waits + over + works > 0 { 1.0 } else { 0.6 });
+            if waits + over + works == 0 {
+                // Alone it is a button, with the star in the middle.
+                f.x = 0.0;
+                return f.add(H, |ui, r| ui.p.burst(r, 19.0, col));
+            }
             f.add(20.0, |ui, r| ui.p.burst(r, 19.0, col));
             for (n, glyph, col) in [(waits, g::BELL, c.warn), (over, g::CHECK, c.good), (works, g::MORE, c.dim)] {
                 if n > 0 {
