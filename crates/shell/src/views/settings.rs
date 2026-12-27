@@ -306,7 +306,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(
                 tr("Search the web with"),
                 "",
-                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave, "ChatGPT" => Engine::ChatGpt),
+                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DDG" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave, "ChatGPT" => Engine::ChatGpt),
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
