@@ -56,7 +56,7 @@ choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(Engine { Google, DuckDuckGo, Bing, Brave, ChatGpt });
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -76,6 +76,7 @@ impl Engine {
             Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
             Engine::Brave => "https://search.brave.com/search?q=",
+            Engine::ChatGpt => crate::search::CHATGPT_APP,
         };
         format!("{base}{}", crate::search::encode(q))
     }
@@ -85,6 +86,7 @@ impl Engine {
             Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
             Engine::Brave => "Brave",
+            Engine::ChatGpt => "ChatGPT",
         }
     }
 }

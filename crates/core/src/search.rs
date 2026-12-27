@@ -104,6 +104,13 @@ pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// A new chat in the ChatGPT app, with the question in its field. The app kept the scheme it had as Codex.
+pub const CHATGPT_APP: &str = "codex://new?mode=chat&prompt=";
+/// The page that does the same as a link into an app, for who has not got the app.
+pub fn without_app(url: &str) -> Option<String> {
+    url.strip_prefix(CHATGPT_APP).map(|q| format!("https://chatgpt.com/?q={q}"))
+}
+
 /// `example.com/x` typed into search is an address, `file.txt` is not.
 pub fn as_url(q: &str) -> Option<String> {
     let q = q.trim();
@@ -125,6 +132,13 @@ mod tests {
     use super::*;
     fn best<'a>(q: &str, names: &[&'a str]) -> Option<&'a str> {
         names.iter().filter_map(|n| score(q, n).map(|s| (s, *n))).max_by_key(|x| x.0).map(|x| x.1)
+    }
+    #[test]
+    fn a_question_for_chatgpt() {
+        let link = crate::config::Engine::ChatGpt.url("bộ gõ & 1+1?");
+        assert_eq!(link, "codex://new?mode=chat&prompt=b%E1%BB%99%20g%C3%B5%20%26%201%2B1%3F");
+        assert_eq!(without_app(&link).unwrap(), "https://chatgpt.com/?q=b%E1%BB%99%20g%C3%B5%20%26%201%2B1%3F");
+        assert_eq!(without_app("https://example.com"), None);
     }
     #[test]
     fn ranks() {

@@ -399,7 +399,8 @@ impl App {
                         // Our own panel should not be in the picture.
                         std::thread::sleep(Duration::from_millis(350));
                     }
-                    util::open(&u);
+                    let page = smooth_core::search::without_app(&u).filter(|_| !util::opens(&u));
+                    util::open(page.as_deref().unwrap_or(&u));
                 });
             }
             Act::Reveal(p) => {

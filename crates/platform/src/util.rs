@@ -246,6 +246,13 @@ pub fn monitor_at(x: i32, y: i32) -> isize {
 pub fn open(target: &str) -> bool {
     run(target, "", false)
 }
+/// Is there a program for links like this one? Without one Windows would offer to look for it in its store.
+pub fn opens(link: &str) -> bool {
+    let Some((scheme, _)) = link.split_once(':') else { return false };
+    let (mut name, mut n) = ([0u16; 260], 260);
+    let found = unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_FRIENDLYAPPNAME, &HSTRING::from(scheme), None, Some(PWSTR(name.as_mut_ptr())), &mut n) };
+    found.is_ok() && !text(&name).is_empty()
+}
 pub fn run(target: &str, args: &str, admin: bool) -> bool {
     let dir = std::path::Path::new(target).parent().filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     unsafe {
@@ -392,6 +399,11 @@ mod tests {
     fn knows_the_language_of_windows() {
         let name = super::ui_language();
         assert!(name.len() >= 2 && name.is_ascii(), "{name}");
+    }
+    #[test]
+    fn links_somebody_opens() {
+        assert!(super::opens("https://example.com"));
+        assert!(!super::opens("smooth-nobody-has-this:x") && !super::opens("nothing"));
     }
     #[test]
     fn sums() {
