@@ -102,7 +102,14 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v
         }
-        Menu::Keyboard => st.keyboards.iter().map(|k| i(if k.id == st.keyboard { g::CHECK } else { g::KEYBOARD }, &k.name, Act::Keyboard(k.id))).collect(),
+        Menu::Keyboard => {
+            let mut v: Vec<_> = st.keyboards.iter().map(|k| i(if k.id == st.keyboard { g::CHECK } else { g::KEYBOARD }, &k.name, Act::Keyboard(k.id))).collect();
+            if let Some(chinese) = st.keyboard_mode {
+                v.push(None);
+                v.push(i(g::KEYBOARD, if chinese { "中 → 英" } else { "英 → 中" }, Act::KeyboardMode(!chinese)));
+            }
+            v
+        }
         Menu::Language => {
             let now = st.cfg.general.language.as_str();
             let line = |code: &str, label: &str| {

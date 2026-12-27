@@ -657,7 +657,7 @@ impl App {
         if id != self.st.keyboard {
             layouts::choose(wins::foreground(), id);
             // Windows takes a moment to have it. `Key::Released` looks again whether it did.
-            self.st.keyboard = id;
+            (self.st.keyboard, self.st.keyboard_mode) = (id, None);
         }
         self.st.layout_until = Some(Instant::now() + Duration::from_millis(800));
         self.dirty |= topic::KEYBOARD | topic::PILL;

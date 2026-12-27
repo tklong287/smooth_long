@@ -348,6 +348,12 @@ impl App {
                 }
                 self.later(Tick::Keyboard, 120);
             }
+            Act::KeyboardMode(chinese) => {
+                if let Some(h) = [self.before(), self.st.active].into_iter().find(|h| wins::exists(*h)) {
+                    wins::front(h);
+                    let _ = self.to.modes.send(layouts::Mode::Set { window: h, layout: self.st.keyboard, chinese });
+                }
+            }
 
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {
                 wallpaper::set(&p);

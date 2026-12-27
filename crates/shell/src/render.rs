@@ -206,6 +206,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-keyboard" => What::Menu(Menu::Keyboard),
+        "menu-keyboard-chinese" => {
+            st.keyboards.push(os::layouts::Layout { id: 0x0804_0804, short: "中".into(), name: "中文(简体，中国)".into() });
+            (st.keyboard, st.keyboard_mode) = (0x0804_0804, Some(true));
+            What::Menu(Menu::Keyboard)
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),

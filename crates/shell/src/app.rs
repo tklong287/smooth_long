@@ -132,6 +132,7 @@ pub struct Services {
     pub power: Sender<power::Pick>,
     pub stats: Sender<StatsAsk>,
     pub clips: Sender<()>,
+    pub modes: Sender<layouts::Mode>,
     pub loader: Loader,
 }
 impl Services {
@@ -274,6 +275,10 @@ impl App {
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
+            modes: {
+                let post = link.post(|(layout, mode)| Msg::KeyboardMode(layout, mode));
+                layouts::modes(post)
+            },
             loader: Loader::new(&link),
         };
         let mut a = App {
@@ -730,7 +735,11 @@ impl App {
         let others = all != self.st.keyboards;
         if others || now != self.st.keyboard {
             (self.st.keyboards, self.st.keyboard) = (all, now);
+            self.st.keyboard_mode = None;
             self.dirty |= topic::KEYBOARD;
+        }
+        if self.st.cfg.bar.language && layouts::has_modes(now) {
+            let _ = self.to.modes.send(layouts::Mode::Look { window: wins::foreground(), layout: now });
         }
         // Without a bar to show, the keys have been given back and stay with Windows.
         if others && self.failed < GIVE_BACK {
@@ -1002,6 +1011,13 @@ impl App {
             Msg::InUse(v) => {
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;
+            }
+            Msg::KeyboardMode(layout, mode) => {
+                // By now it may be another one.
+                if layout == st.keyboard && mode != st.keyboard_mode {
+                    st.keyboard_mode = mode;
+                    self.dirty |= topic::KEYBOARD;
+                }
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),

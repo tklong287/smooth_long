@@ -1,11 +1,14 @@
 //! The languages of the keyboard: which there are, which one is in use, and changing it.
 use crate::util::{hwnd, reg_keys, reg_text, text};
+use crate::Post;
+use std::sync::mpsc::{channel, Sender};
 use windows::core::{HSTRING, PCWSTR};
 use windows::Globalization::Language;
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::*;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -106,9 +109,81 @@ pub fn choose(h: isize, id: isize) {
     }
 }
 
+/// The Chinese input methods write Chinese or plain Latin letters, and Shift goes from one to the other.
+pub fn has_modes(id: isize) -> bool {
+    id & 0x3FF == LANG_CHINESE as isize
+}
+/// Is the input method on, and does it write its own language?
+fn native(open: usize, conversion: usize) -> bool {
+    open != 0 && conversion & IME_CMODE_NATIVE.0 as usize != 0
+}
+
+/// What to do about the mode of the input method in a window.
+pub enum Mode {
+    /// Tell which one it is.
+    Look { window: isize, layout: isize },
+    /// Write Chinese, or do not. Then tell.
+    Set { window: isize, layout: isize, chinese: bool },
+}
+
+const LANG_CHINESE: u32 = 0x04;
+const GET_CONVERSION: usize = 1;
+const SET_CONVERSION: usize = 2;
+const GET_OPEN: usize = 5;
+const SET_OPEN: usize = 6;
+
+/// Ask the window through which a program talks to its input method. `None` if there is none, or no answer.
+fn ime(h: HWND, what: usize, value: usize) -> Option<usize> {
+    let mut answer = 0;
+    unsafe {
+        let to = ImmGetDefaultIMEWnd(h);
+        (!to.is_invalid()).then_some(())?;
+        let sent = SendMessageTimeoutW(to, WM_IME_CONTROL, WPARAM(what), LPARAM(value as isize), SMTO_ABORTIFHUNG, 100, Some(&mut answer));
+        (sent.0 != 0).then_some(answer)
+    }
+}
+fn mode(h: HWND) -> Option<bool> {
+    Some(native(ime(h, GET_OPEN, 0)?, ime(h, GET_CONVERSION, 0)?))
+}
+
+/// Looks after the mode. Asking means waiting for another program, so it has a thread of its own.
+/// The answer comes with the layout it is about: does it write Chinese?
+pub fn modes(post: Post<(isize, Option<bool>)>) -> Sender<Mode> {
+    let (tx, rx) = channel();
+    crate::util::thread("input mode", move || {
+        for m in rx {
+            let (window, layout) = match m {
+                Mode::Look { window, layout } => (window, layout),
+                Mode::Set { window, layout, chinese } => {
+                    // The window has only just been given the keyboard back.
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                    let h = focused(window);
+                    if let Some(now) = ime(h, GET_CONVERSION, 0) {
+                        let bit = IME_CMODE_NATIVE.0 as usize;
+                        if chinese {
+                            ime(h, SET_OPEN, 1);
+                        }
+                        ime(h, SET_CONVERSION, if chinese { now | bit } else { now & !bit });
+                    }
+                    (window, layout)
+                }
+            };
+            post((layout, mode(focused(window))));
+        }
+    });
+    tx
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn modes_of_chinese() {
+        assert!(has_modes(0x0804_0804) && has_modes(0x0404_0404));
+        assert!(!has_modes(0x042A_042A) && !has_modes(0x0409_0409) && !has_modes(0x0411_0411));
+        // Microsoft Pinyin stays open for Latin letters, others close.
+        assert!(native(1, 1025) && !native(1, 0) && !native(0, 1025));
+    }
     #[test]
     fn goes_round() {
         let all: Vec<Layout> = [10, 20, 30].map(|id| Layout { id, short: String::new(), name: String::new() }).into();

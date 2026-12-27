@@ -220,6 +220,8 @@ pub enum Act {
     TrayMenu(usize),
     /// Another language for the keyboard.
     Keyboard(isize),
+    /// Chinese or Latin letters, with a Chinese input method.
+    KeyboardMode(bool),
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
@@ -390,6 +392,8 @@ pub struct State {
     pub keyboards: Vec<os::layouts::Layout>,
     /// The one of the window in front.
     pub keyboard: isize,
+    /// Whether a Chinese input method writes Chinese (中) or Latin letters (英). `None` for all others, and if it does not tell.
+    pub keyboard_mode: Option<bool>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -485,6 +489,7 @@ impl State {
             in_use: Default::default(),
             keyboards: vec![],
             keyboard: 0,
+            keyboard_mode: None,
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),
