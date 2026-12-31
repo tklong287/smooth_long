@@ -360,6 +360,10 @@ pub fn claude_tell(on: bool) -> Result<(), String> {
 }
 /// The hook itself: write down what has become of the session, and wake the running copy.
 pub fn claude_event() {
+    // A session keeps the hooks it has started with, also when they are gone from the settings.
+    if !claude_told() {
+        return;
+    }
     let mut json = String::new();
     let _ = std::io::stdin().read_to_string(&mut json);
     let Ok(event) = serde_json::from_str::<Value>(&json) else { return };

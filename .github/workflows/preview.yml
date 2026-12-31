@@ -22,6 +22,10 @@ jobs:
           export SMOOTH_HOME="$(cygpath -w "$RUNNER_TEMP/home")"
           say() { printf '%s' "$1" | target/fast/smooth.exe --claude-hook; }
           f="$RUNNER_TEMP/home/claude/t-1.json"
+          mkdir -p "$RUNNER_TEMP/dot"; export CLAUDE_CONFIG_DIR="$(cygpath -w "$RUNNER_TEMP/dot")"
+          say '{"hook_event_name":"UserPromptSubmit","session_id":"t-1","cwd":"C:\\Code\\notes","prompt":"x"}'
+          test ! -e "$f" # Not connected.
+          printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"%s","args":["--claude-hook"]}]}]}}' "$(cygpath -m "$PWD/target/fast/smooth.exe")" > "$RUNNER_TEMP/dot/settings.json"
           say '{"hook_event_name":"UserPromptSubmit","session_id":"t-1","cwd":"C:\\Code\\notes","prompt":"Sửa nút xuất file"}'
           cat "$f"; grep -q '"working"' "$f"; grep -q 'Sửa nút xuất file' "$f"
           say '{"hook_event_name":"Stop","session_id":"t-1","cwd":"C:\\Code\\notes"}'
