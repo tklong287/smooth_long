@@ -33,7 +33,7 @@ jobs:
         run: cargo test -p smooth-shell --profile fast --locked hears_claude_in_the_cloud -- --ignored --nocapture
       - run: |
           mkdir out
-          for v in bar bar-quiet widget-claude claude-works settings-search settings-alerts; do
+          for v in bar bar-quiet widget-claude claude-works settings-search settings-alerts claude-cloud; do
             target/fast/smooth.exe --render $v out/$v-dark.png vi
             target/fast/smooth.exe --render $v out/$v-light.png light de
           done
