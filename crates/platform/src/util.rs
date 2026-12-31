@@ -44,9 +44,16 @@ pub fn data_dir() -> PathBuf {
     base.join(smooth_core::APP)
 }
 
-/// Letters and digits nobody can guess.
-pub fn secret() -> String {
-    unsafe { CoCreateGuid() }.map(|g| format!("{:032x}", g.to_u128())).unwrap_or_default()
+/// Twelve letters and digits nobody can guess.
+pub fn secret() -> Result<String> {
+    const SIGNS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let mut n = unsafe { CoCreateGuid() }?.to_u128();
+    let mut next = || {
+        let c = SIGNS[(n % 62) as usize];
+        n /= 62;
+        c as char
+    };
+    Ok((0..12).map(|_| next()).collect())
 }
 
 pub fn now() -> i64 {
@@ -412,7 +419,8 @@ mod tests {
     }
     #[test]
     fn secrets() {
-        assert!(super::secret().len() == 32 && super::secret() != super::secret());
+        let (a, b) = (super::secret().unwrap(), super::secret().unwrap());
+        assert!(a.len() == 12 && a != b && a.bytes().all(|c| c.is_ascii_alphanumeric()));
     }
     #[test]
     fn sums() {

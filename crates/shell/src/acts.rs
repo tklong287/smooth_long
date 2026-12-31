@@ -232,12 +232,15 @@ impl App {
                     self.dismiss(id);
                 }
             }
-            Act::ClaudeCloud(on) => self.set(|c| {
-                if c.alerts.claude_address.is_empty() {
-                    c.alerts.claude_address = format!("https://ntfy.sh/smooth-{}", smooth_platform::util::secret());
+            Act::ClaudeCloud(on) => {
+                if self.st.cfg.alerts.claude_address.is_empty() {
+                    match crate::jobs::new_address() {
+                        Ok(a) => self.set(|c| c.alerts.claude_address = a),
+                        Err(e) => return self.say(tr("That did not work"), &e.message()),
+                    }
                 }
-                c.alerts.claude_cloud = on;
-            }),
+                self.set(|c| c.alerts.claude_cloud = on);
+            }
             Act::ClaudeBrief => {
                 if self.copy(&smooth_core::claude::brief(&self.st.cfg.alerts.claude_address)) {
                     self.say(tr("Copied"), "");

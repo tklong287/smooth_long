@@ -12,13 +12,14 @@ Send one message, right away, when a thread changes to one of these:
 Send nothing about progress in between. Send it from a shell, with the right values in place of these:
 
 ```
-curl -fsS -m 10 --data-binary @- '{address}' <<'EOF'
+cat > /tmp/word.json <<'EOF'
 {"id":"THREAD_ID","state":"done","title":"Title of the thread","project":"Name of this project","link":"https://claude.ai/code/..."}
 EOF
+for i in 1 2 3 4 5; do curl -fsS -m 10 --data-binary @/tmp/word.json '{address}' && break; sleep 2; done
 ```
 
 - `id`: the same for a thread every time, only letters, digits, `-` and `_`. A new message about it replaces the last one.
 - `title`: the title of the thread, at most 80 characters. Put nothing private in it and no other content in the message: it passes through a public server.
 - `link`: the page of the thread, or leave it out if you do not know it.
 
-The address is a secret between us: do not repeat it in messages, files or commits. If a message cannot be sent, try once more and then go on; tell me once if the host is not allowed by the network settings.
+The address is a secret between us: do not repeat it in messages, files or commits. If a message still cannot be sent after these five tries, go on with your work, and tell me once why.

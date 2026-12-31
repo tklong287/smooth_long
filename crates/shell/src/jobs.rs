@@ -433,6 +433,11 @@ pub fn claude_sessions(link: &Link) {
         link.send(Msg::Claude(all));
     });
 }
+/// A topic of ntfy.sh of our own. What is sent to one named like this, `up` and twelve signs, counts for the computer that
+/// listens and not for the sender: those in the cloud share their addresses with many, whose messages for the day are often used up.
+pub fn new_address() -> windows::core::Result<String> {
+    Ok(format!("https://ntfy.sh/up{}", os::util::secret()?))
+}
 /// Each new listener ends the one before it.
 static LISTENER: AtomicU64 = AtomicU64::new(0);
 /// Listens to Claude in the cloud for as long as there is an address. The line stays open, so nothing has to be asked for.
@@ -621,8 +626,8 @@ mod tests {
     #[test]
     #[ignore]
     fn hears_claude_in_the_cloud() {
-        std::env::set_var("SMOOTH_HOME", std::env::temp_dir().join(os::util::secret()));
-        let address = format!("https://ntfy.sh/smooth-test-{}", os::util::secret());
+        std::env::set_var("SMOOTH_HOME", std::env::temp_dir().join(os::util::secret().unwrap()));
+        let address = new_address().unwrap();
         let say = |state: &str| {
             let word = format!(r#"{{"id":"cmsg_1","state":"{state}","title":"Sửa nút xuất file","project":"notes"}}"#);
             assert!(std::process::Command::new("curl").args(["-fsS", "-m", "20", "--data-raw", &word, &address]).status().unwrap().success());
