@@ -199,6 +199,10 @@ pub enum Act {
     ClaudeDismiss(String),
     /// All that are over have been seen.
     ClaudeClear,
+    /// Listen to Claude in the cloud, or no longer.
+    ClaudeCloud(bool),
+    /// Copy what to tell it for that.
+    ClaudeBrief,
     /// Let Claude Code tell what its sessions do, or no longer.
     ClaudeTell(bool),
     NoteDismiss(u32),
@@ -664,9 +668,9 @@ impl State {
     pub fn t3(&self) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.name.starts_with("T3 Code"))
     }
-    /// What the Claude app has said and nobody has looked at. Work in the cloud is only heard of this way.
+    /// What the Claude app has said and nobody has looked at. Work in the cloud is only heard of this way, unless it tells us itself.
     pub fn claude_notes(&self) -> impl Iterator<Item = &os::notify::Note> {
-        self.notes.iter().filter(|n| from_claude(n) && !self.claude_twice.contains(&n.id))
+        self.notes.iter().filter(|n| !self.cfg.alerts.claude_cloud && from_claude(n) && !self.claude_twice.contains(&n.id))
     }
     /// The agents that wait for the user, or else those at work, if that is of interest.
     pub fn busy_agents(&self) -> Vec<&Agent> {

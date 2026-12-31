@@ -328,8 +328,12 @@ fn rows(l: &mut List, p: Page) {
                 if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
                 picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
             );
-            l.section("Claude Code");
-            l.switch(tr("Agents"), "", st.claude_told, Act::ClaudeTell(!st.claude_told));
+            l.section("Claude");
+            l.switch("Claude Code", "", st.claude_told, Act::ClaudeTell(!st.claude_told));
+            l.switch(tr("Claude in the cloud"), tr("It tells what is done or needs you, over ntfy.sh"), cfg.alerts.claude_cloud, Act::ClaudeCloud(!cfg.alerts.claude_cloud));
+            if cfg.alerts.claude_cloud {
+                l.button(tr("Instructions for Claude"), tr("Paste them into the instructions of your project"), tr("Copy"), Act::ClaudeBrief);
+            }
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();

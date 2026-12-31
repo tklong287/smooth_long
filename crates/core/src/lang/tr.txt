@@ -555,3 +555,7 @@ km/h = km/h
 10 s = 10 sn
 20 s = 20 sn
 Auto = Otomatik
+Claude in the cloud = Buluttaki Claude
+It tells what is done or needs you, over ntfy.sh = Biten veya sizi bekleyen işleri ntfy.sh üzerinden bildirir
+Instructions for Claude = Claude için talimatlar
+Paste them into the instructions of your project = Projenizin talimatlarına yapıştırın

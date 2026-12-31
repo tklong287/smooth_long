@@ -356,6 +356,9 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         jobs::claude_sessions(&a.link);
+        if a.st.cfg.alerts.claude_cloud {
+            jobs::claude_cloud(&a.link, Some(a.st.cfg.alerts.claude_address.clone()));
+        }
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
         a.wallpaper();
@@ -2225,6 +2228,10 @@ impl App {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
             self.st.notes.clear();
             self.st.notes_denied = false;
+        }
+        let cloud = |c: &Config| c.alerts.claude_cloud.then(|| c.alerts.claude_address.clone());
+        if cloud(&was) != cloud(&now) {
+            jobs::claude_cloud(&self.link, cloud(&now));
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);

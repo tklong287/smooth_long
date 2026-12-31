@@ -273,6 +273,10 @@ pub struct Alerts {
     pub agents: Agents,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
+    /// Listen to what Claude in the cloud tells at `claude_address`: a topic of ntfy.sh, or of a server like it.
+    pub claude_cloud: bool,
+    /// Whoever knows it can read and write there. Made up once, and kept while nobody listens.
+    pub claude_address: String,
     pub muted: Vec<String>,
 }
 
@@ -384,7 +388,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, claude_cloud: false, claude_address: String::new(), muted: vec![] }
     }
 }
 impl Default for Games {

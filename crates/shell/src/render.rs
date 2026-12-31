@@ -99,6 +99,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             return Some(vec![]);
         }
         "home" => What::Home,
+        "claude-cloud" => {
+            st.cfg.alerts.claude_cloud = true;
+            What::Settings(Page::Alerts)
+        }
         "month" => {
             st.month = true;
             st.tab = Tab::Todo;
@@ -695,8 +699,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         project: "notes".into(),
         state,
         at: crate::views::bar::utc(&st) - ago,
-        window: 0,
-        hidden: false,
+        ..Default::default()
     };
     use smooth_core::claude::State as Now;
     st.claude = vec![

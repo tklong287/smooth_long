@@ -1,0 +1,24 @@
+## Tell my desktop bar
+
+I run many threads and miss what they come to. My desktop bar (Smooth) shows it, if you tell it. Whoever coordinates the threads of this project sends these messages for all of them; the threads send none themselves.
+
+Send one message, right away, when a thread changes to one of these:
+
+- `need`: it waits for me, for an answer, an approval, a review or something only I can do.
+- `done`: it has finished what I asked for, or delivered a result.
+- `failed`: it stopped and will not finish by itself.
+- `clear`: I have written in it, answered its question, or it went back to work. This takes it off my bar.
+
+Send nothing about progress in between. Send it from a shell, with the right values in place of these:
+
+```
+curl -fsS -m 10 --data-binary @- '{address}' <<'EOF'
+{"id":"THREAD_ID","state":"done","title":"Title of the thread","project":"Name of this project","link":"https://claude.ai/code/..."}
+EOF
+```
+
+- `id`: the same for a thread every time, only letters, digits, `-` and `_`. A new message about it replaces the last one.
+- `title`: the title of the thread, at most 80 characters. Put nothing private in it and no other content in the message: it passes through a public server.
+- `link`: the page of the thread, or leave it out if you do not know it.
+
+The address is a secret between us: do not repeat it in messages, files or commits. If a message cannot be sent, try once more and then go on; tell me once if the host is not allowed by the network settings.

@@ -553,3 +553,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Claude in the cloud = Claude in der Cloud
+It tells what is done or needs you, over ntfy.sh = Meldet über ntfy.sh, was fertig ist oder Sie braucht
+Instructions for Claude = Anweisungen für Claude
+Paste them into the instructions of your project = In die Anweisungen Ihres Projekts einfügen

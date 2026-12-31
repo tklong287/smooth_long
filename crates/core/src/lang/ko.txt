@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Claude in the cloud = 클라우드의 Claude
+It tells what is done or needs you, over ntfy.sh = 완료되었거나 확인이 필요한 작업을 ntfy.sh로 알려 줍니다
+Instructions for Claude = Claude에게 줄 지침
+Paste them into the instructions of your project = 프로젝트 지침에 붙여 넣으세요

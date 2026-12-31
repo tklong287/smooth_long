@@ -18,6 +18,9 @@ pub struct Session {
     pub window: isize,
     /// Put aside by the user, until there is news of it.
     pub hidden: bool,
+    /// It runs in the cloud, and this is the page it is on, if it said so.
+    pub cloud: bool,
+    pub link: String,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -124,13 +127,49 @@ fn short(s: &str) -> String {
     out
 }
 
+/// What Claude in the cloud has to say, about one thread.
+#[derive(Deserialize)]
+struct Word {
+    id: String,
+    state: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    project: String,
+    #[serde(default)]
+    link: String,
+}
+/// Which session a message from the cloud is about, and what becomes of it: `None` when there is nothing to tell any more.
+/// Whoever knows the address can write there, so nothing of it is believed but words to show.
+pub fn told(message: &str, at: i64) -> Option<(String, Option<Session>)> {
+    let w: Word = serde_json::from_str(message.trim()).ok()?;
+    // Never one of those on this computer.
+    let id = format!("cloud-{}", w.id);
+    file(&id).filter(|_| !w.id.is_empty())?;
+    let state = match w.state.as_str() {
+        "done" => State::Done,
+        "need" => State::Question,
+        "failed" => State::Failed,
+        "clear" => return Some((id, None)),
+        _ => return None,
+    };
+    let line = |s: &str| short(s.split_whitespace().collect::<Vec<_>>().join(" ").as_str());
+    let link = if w.link.starts_with("https://claude.ai/") { w.link } else { String::new() };
+    Some((id.clone(), Some(Session { id, title: line(&w.title), project: line(&w.project), state, at, cloud: true, link, ..Default::default() })))
+}
+/// What to put into the instructions of a project, so that Claude tells.
+pub fn brief(address: &str) -> String {
+    include_str!("claude.txt").replace("{address}", address)
+}
+
 /// The name of its file, if it is one that can be a file.
 pub fn file(id: &str) -> Option<String> {
     (!id.is_empty() && id.len() <= 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| format!("{id}.json"))
 }
 /// Is it still worth showing?
 pub fn fresh(s: &Session, now: i64) -> bool {
-    now - s.at < if s.state.over() { OLD } else { LOST }
+    // Nothing in the cloud ends with the computer.
+    now - s.at < if s.state.over() || s.cloud { OLD } else { LOST }
 }
 /// What waits for the user comes first, then what is over, then the rest. The newest of each on top.
 pub fn sort(all: &mut [Session]) {
@@ -200,6 +239,23 @@ mod tests {
         assert_eq!((done.hidden, done.state, done.title.as_str()), (false, State::Done, "Fix it"));
         assert!(!then(ask("And that")).hidden);
         assert!(!then(json!({"hook_event_name": "Notification", "notification_type": "permission_prompt"})).hidden);
+    }
+    #[test]
+    fn words_from_the_cloud() {
+        let (id, s) = told(r#"{"id":"cmsg_1","state":"need","title":"Pick a\n relay","project":"Smooth","link":"https://claude.ai/code/x"}"#, 5).unwrap();
+        let s = s.unwrap();
+        assert_eq!((id.as_str(), s.title.as_str(), s.state, s.at), ("cloud-cmsg_1", "Pick a relay", State::Question, 5));
+        assert_eq!(s.link, "https://claude.ai/code/x");
+        assert!(fresh(&s, 2 * DAY) && !fresh(&s, 8 * DAY));
+        assert_eq!(told(r#"{"id":"a","state":"clear"}"#, 5).unwrap(), ("cloud-a".into(), None));
+        assert_eq!(told(r#"{"id":"a","state":"done","link":"file:///c:/x.exe"}"#, 5).unwrap().1.unwrap().link, "");
+        for bad in ["", "hello", r#"{"id":"","state":"done"}"#, r#"{"id":"../x","state":"done"}"#, r#"{"id":"a","state":"dance"}"#] {
+            assert_eq!(told(bad, 5), None, "{bad}");
+        }
+        // Each example in the instructions is one we understand.
+        let brief = brief("https://ntfy.sh/x");
+        assert!(brief.contains("https://ntfy.sh/x") && !brief.contains("{address}"));
+        assert_eq!(brief.lines().filter(|l| told(l, 5).is_some()).count(), 1);
     }
     #[test]
     fn only_what_nobody_saw_stays() {

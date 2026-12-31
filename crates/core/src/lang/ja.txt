@@ -555,3 +555,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+Claude in the cloud = クラウドの Claude
+It tells what is done or needs you, over ntfy.sh = 完了や対応が必要なことを ntfy.sh 経由で知らせます
+Instructions for Claude = Claude への指示
+Paste them into the instructions of your project = プロジェクトの指示に貼り付けてください

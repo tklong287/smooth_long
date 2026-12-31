@@ -553,3 +553,7 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Claude in the cloud = Claude a felhőben
+It tells what is done or needs you, over ntfy.sh = Az ntfy.sh-n át jelzi, mi készült el, vagy mihez kell Ön
+Instructions for Claude = Utasítások Claude-nak
+Paste them into the instructions of your project = Illessze be a projektje utasításai közé

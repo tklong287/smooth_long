@@ -399,8 +399,12 @@ fn claude_rows(st: &State) -> usize {
 fn claude_clears(st: &State) -> bool {
     st.claude.iter().any(|s| !s.state.phase().waits()) || st.claude_notes().next().is_some()
 }
+/// Nobody tells us anything yet.
+fn claude_alone(st: &State) -> bool {
+    !st.claude_told && !st.cfg.alerts.claude_cloud
+}
 fn claude_foot(st: &State) -> f32 {
-    if claude_clears(st) || !st.claude_told {
+    if claude_clears(st) || claude_alone(st) {
         46.0
     } else {
         0.0
@@ -415,7 +419,7 @@ fn claude(ui: &mut Ui, mut a: Rect) {
     if claude_foot(st) > 0.0 {
         let mut foot = a.cut_bottom(36.0);
         a.cut_bottom(10.0);
-        if !st.claude_told {
+        if claude_alone(st) {
             let r = if claude_clears(st) { foot.cut_left((foot.w - 8.0) / 2.0) } else { foot };
             ui.button(r, None, tr("Connect"), Kind::Primary, Act::ClaudeTell(true)).detail = "Claude Code".into();
             foot.cut_left(8.0);

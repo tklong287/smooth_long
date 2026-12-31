@@ -555,3 +555,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+Claude in the cloud = 雲端的 Claude
+It tells what is done or needs you, over ntfy.sh = 透過 ntfy.sh 告知哪些已完成或需要你處理
+Instructions for Claude = 給 Claude 的說明
+Paste them into the instructions of your project = 貼到專案的說明中

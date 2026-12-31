@@ -216,7 +216,9 @@ impl App {
                 if s.state.over() {
                     self.claude_seen(|x| x.id == id);
                 }
-                if wins::exists(s.window) {
+                if !s.link.is_empty() {
+                    self.act(Act::Url(s.link), at);
+                } else if wins::exists(s.window) {
                     self.close(false);
                     wins::activate(s.window);
                 }
@@ -230,10 +232,21 @@ impl App {
                     self.dismiss(id);
                 }
             }
+            Act::ClaudeCloud(on) => self.set(|c| {
+                if c.alerts.claude_address.is_empty() {
+                    c.alerts.claude_address = format!("https://ntfy.sh/smooth-{}", smooth_platform::util::secret());
+                }
+                c.alerts.claude_cloud = on;
+            }),
+            Act::ClaudeBrief => {
+                if self.copy(&smooth_core::claude::brief(&self.st.cfg.alerts.claude_address)) {
+                    self.say(tr("Copied"), "");
+                }
+            }
             Act::ClaudeTell(on) => {
                 match crate::install::claude_tell(on) {
                     Ok(()) if on => self.say("Claude Code", tr("Connected")),
-                    Ok(()) => self.claude_seen(|_| true),
+                    Ok(()) => self.claude_seen(|x| !x.cloud),
                     Err(e) => self.say(tr("That did not work"), &e),
                 }
                 self.st.claude_told = crate::install::claude_told();

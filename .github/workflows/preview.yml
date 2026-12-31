@@ -29,6 +29,8 @@ jobs:
           say '{"hook_event_name":"UserPromptSubmit","session_id":"t-1","cwd":"C:\\Code\\notes","prompt":"x"}'
           say '{"hook_event_name":"SessionEnd","session_id":"t-1","cwd":"C:\\Code\\notes"}'
           test ! -e "$f"
+      - name: It hears Claude in the cloud
+        run: cargo test -p smooth-shell --profile fast --locked hears_claude_in_the_cloud -- --ignored --nocapture
       - run: |
           mkdir out
           for v in bar bar-quiet widget-claude claude-works settings-search settings-alerts; do

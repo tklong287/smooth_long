@@ -61,7 +61,10 @@ permission, and a click opens that thread. Off until you switch it on under *Not
 
 **Claude at a glance.** The *Claude* island counts what waits for you, what is done and not looked at yet, and what is still at work, until you
 click it away; what is still at work comes back when it is done or needs you. Sessions of Claude Code on this computer tell it themselves once you choose *Connect*, which adds hooks to its `settings.json`; the state,
-the folder and a title (the first line you wrote, if the session has no name) are kept in `%LOCALAPPDATA%\Smooth\claude`. Work in the cloud is known from the notifications of the Claude app.
+the folder and a title (the first line you wrote, if the session has no name) are kept in `%LOCALAPPDATA%\Smooth\claude`. Work in the cloud is known from the notifications of the Claude app. If you switch on
+*Claude in the cloud* under *Settings → Alerts*, it tells itself instead: copy the instructions there into those of your project, and allow the host `ntfy.sh` in
+the network settings of its cloud environment. The titles of your threads then pass through that server, under a name only you and Claude know. Another server
+of the same kind can be set as `claude_address` in `config.toml`.
 
 **Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power
 mode, colour picker, night light, and the icons other programs keep in the notification area.
@@ -168,6 +171,7 @@ else talks to the network only once you switch it on:
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
+| Claude in the cloud | nothing is sent; what Claude tells is read from [ntfy.sh](https://ntfy.sh), or the server you name |
 
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and

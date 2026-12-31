@@ -44,6 +44,11 @@ pub fn data_dir() -> PathBuf {
     base.join(smooth_core::APP)
 }
 
+/// Letters and digits nobody can guess.
+pub fn secret() -> String {
+    unsafe { CoCreateGuid() }.map(|g| format!("{:032x}", g.to_u128())).unwrap_or_default()
+}
+
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
@@ -404,6 +409,10 @@ mod tests {
     fn links_somebody_opens() {
         assert!(super::opens("https://example.com"));
         assert!(!super::opens("smooth-nobody-has-this:x") && !super::opens("nothing"));
+    }
+    #[test]
+    fn secrets() {
+        assert!(super::secret().len() == 32 && super::secret() != super::secret());
     }
     #[test]
     fn sums() {

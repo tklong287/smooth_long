@@ -556,3 +556,7 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+Claude in the cloud = Claude trên cloud
+It tells what is done or needs you, over ntfy.sh = Báo việc đã xong hoặc đang cần bạn, qua ntfy.sh
+Instructions for Claude = Hướng dẫn cho Claude
+Paste them into the instructions of your project = Dán vào phần hướng dẫn của dự án

@@ -35,8 +35,14 @@ fn status(code: u32) -> HRESULT {
     HRESULT(0x8019_0000u32 as i32 | code as i32)
 }
 
-/// Not more than about `limit` bytes. `so_far` hears how many there are.
-pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+/// An answer that has begun. Closed in this order.
+struct Answer {
+    request: Handle,
+    _connection: Handle,
+    _session: Handle,
+}
+/// `patience`: how long the server may be silent, in milliseconds.
+fn ask(url: &str, patience: i32) -> Result<Answer> {
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -55,7 +61,7 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         let path = HSTRING::from_wide(&request_path(&wide[after..]));
         let agent = HSTRING::from(concat!("Smooth/", env!("CARGO_PKG_VERSION")));
         let s = Handle::new(WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
-        WinHttpSetTimeouts(s.0, 5000, 5000, 5000, 10000)?;
+        WinHttpSetTimeouts(s.0, 5000, 5000, 5000, patience)?;
         // No compression: with it, reading fails on some machines, and the documents are small.
         let c = Handle::new(WinHttpConnect(s.0, &host, u.nPort, 0))?;
         let r = Handle::new(WinHttpOpenRequest(c.0, w!("GET"), &path, None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
@@ -66,18 +72,53 @@ pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<V
         if code != 200 {
             return Err(Error::new(status(code), format!("HTTP {code}")));
         }
-        let mut out = vec![];
-        let mut b = [0u8; 16384];
-        loop {
-            let mut n = 0;
-            WinHttpReadData(r.0, b.as_mut_ptr() as _, b.len() as u32, &mut n)?;
-            if n == 0 || out.len() > limit {
-                break;
-            }
-            out.extend_from_slice(&b[..n as usize]);
-            so_far(out.len());
+        Ok(Answer { request: r, _connection: c, _session: s })
+    }
+}
+
+/// Not more than about `limit` bytes. `so_far` hears how many there are.
+pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    let a = ask(url, 10000)?;
+    let mut out = vec![];
+    let mut b = [0u8; 16384];
+    loop {
+        let mut n = 0;
+        unsafe { WinHttpReadData(a.request.0, b.as_mut_ptr() as _, b.len() as u32, &mut n)? };
+        if n == 0 || out.len() > limit {
+            break;
         }
-        Ok(out)
+        out.extend_from_slice(&b[..n as usize]);
+        so_far(out.len());
+    }
+    Ok(out)
+}
+
+/// Line by line what a server sends for as long as it likes, until `each` has enough. Fails when nothing comes for `patience`
+/// milliseconds, so the server has to say now and then that it is still there.
+pub fn listen(url: &str, patience: i32, mut each: impl FnMut(&str) -> bool) -> Result<()> {
+    let a = ask(url, patience)?;
+    let mut rest = vec![];
+    let mut b = [0u8; 16384];
+    loop {
+        // Reading alone would wait until the buffer is full.
+        let (mut there, mut n) = (0, 0);
+        unsafe {
+            WinHttpQueryDataAvailable(a.request.0, &mut there)?;
+            if there == 0 {
+                return Ok(());
+            }
+            WinHttpReadData(a.request.0, b.as_mut_ptr() as _, there.min(b.len() as u32), &mut n)?;
+        }
+        rest.extend_from_slice(&b[..n as usize]);
+        while let Some(end) = rest.iter().position(|c| *c == b'\n') {
+            let line: Vec<u8> = rest.drain(..=end).collect();
+            if !each(String::from_utf8_lossy(&line).trim()) {
+                return Ok(());
+            }
+        }
+        if rest.len() > LIMIT {
+            return Err(E_INVALIDARG.into());
+        }
     }
 }
 

@@ -433,6 +433,53 @@ pub fn claude_sessions(link: &Link) {
         link.send(Msg::Claude(all));
     });
 }
+/// Each new listener ends the one before it.
+static LISTENER: AtomicU64 = AtomicU64::new(0);
+/// Listens to Claude in the cloud for as long as there is an address. The line stays open, so nothing has to be asked for.
+pub fn claude_cloud(link: &Link, address: Option<String>) {
+    let me = LISTENER.fetch_add(1, SeqCst) + 1;
+    let Some(address) = address else { return };
+    let link = link.clone();
+    thread("claude cloud", move || hear(&address, || LISTENER.load(SeqCst) == me, || claude_sessions(&link)));
+}
+/// The server says every 45 seconds that it is still there.
+const SILENCE: i32 = 100_000;
+fn hear(address: &str, go_on: impl Fn() -> bool, news: impl Fn()) {
+    // When the last word came, and which it was. What is said while the computer is off is waiting on the server.
+    let mark = claude_dir().join("heard");
+    let mut last = std::fs::read_to_string(&mark).ok().and_then(|t| t.split_once(' ').and_then(|(at, id)| Some((at.parse::<i64>().ok()?, id.to_string())))).unwrap_or((os::util::now(), String::new()));
+    let mut wait = 5;
+    while go_on() {
+        let _ = os::web::listen(&format!("{address}/json?since={}", last.0), SILENCE, |line| {
+            if !go_on() {
+                return false;
+            }
+            wait = 5;
+            let Ok(e) = serde_json::from_str::<serde_json::Value>(line) else { return true };
+            let id = e["id"].as_str().unwrap_or("");
+            // The server repeats the second we ask from.
+            if e["event"] != "message" || id == last.1 {
+                return true;
+            }
+            last = (e["time"].as_i64().unwrap_or(last.0), id.to_string());
+            if let Some((id, s)) = claude::told(e["message"].as_str().unwrap_or(""), last.0) {
+                if let Some(f) = claude::file(&id).map(|f| claude_dir().join(f)) {
+                    let _ = match s {
+                        Some(s) => smooth_core::store::save(&f, &s),
+                        None => std::fs::remove_file(&f),
+                    };
+                    news();
+                }
+            }
+            let _ = smooth_core::store::write_atomic(&mark, format!("{} {}", last.0, last.1).as_bytes());
+            true
+        });
+        if go_on() {
+            std::thread::sleep(Duration::from_secs(wait));
+            wait = (wait * 2).min(120);
+        }
+    }
+}
 /// Reads the limits the tools left on this computer, and whatever else the settings name.
 pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
     let (link, cfg) = (link.clone(), cfg.clone());
@@ -565,4 +612,43 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Talks to the real server, so it runs only when asked for by name.
+    #[test]
+    #[ignore]
+    fn hears_claude_in_the_cloud() {
+        std::env::set_var("SMOOTH_HOME", std::env::temp_dir().join(os::util::secret()));
+        let address = format!("https://ntfy.sh/smooth-test-{}", os::util::secret());
+        let say = |state: &str| {
+            let word = format!(r#"{{"id":"cmsg_1","state":"{state}","title":"Sửa nút xuất file","project":"notes"}}"#);
+            assert!(std::process::Command::new("curl").args(["-fsS", "-m", "20", "--data-raw", &word, &address]).status().unwrap().success());
+        };
+        let f = claude_dir().join("cloud-cmsg_1.json");
+        // Said while nobody listens.
+        smooth_core::store::write_atomic(&claude_dir().join("heard"), format!("{} -", os::util::now() - 60).as_bytes()).unwrap();
+        say("need");
+        let (count, at) = (std::cell::Cell::new(0), std::cell::Cell::new(Instant::now()));
+        hear(
+            &address,
+            || count.get() < 3,
+            || {
+                count.set(count.get() + 1);
+                println!("heard {} after {:?}", count.get(), at.get().elapsed());
+                let now = std::fs::read_to_string(&f).ok().map(|t| serde_json::from_str::<Session>(&t).unwrap());
+                match count.get() {
+                    1 => assert_eq!(now.map(|s| (s.state, s.title)), Some((claude::State::Question, "Sửa nút xuất file".into()))),
+                    2 => assert_eq!(now.map(|s| s.state), Some(claude::State::Done)),
+                    _ => return assert_eq!(now, None),
+                }
+                let next = if count.get() == 1 { "done" } else { "clear" };
+                say(next);
+                at.set(Instant::now());
+            },
+        );
+        assert_eq!(count.get(), 3);
+    }
 }
