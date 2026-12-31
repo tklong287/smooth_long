@@ -14,6 +14,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS};
 
+/// This copy has more than what is published, and an update would take that away. New versions are only told about.
+pub const BY_ITSELF: bool = false;
+
 /// What came of looking for a new version.
 pub enum Answer {
     Newest(Release),

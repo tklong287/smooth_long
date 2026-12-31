@@ -1460,6 +1460,7 @@ mod tests {
             "pill.quiet",
             "search.own",
             "search.hidden",
+            "alerts.claude_address",
             "alerts.muted",
             "alerts.no_flash",
             "weather.town",
